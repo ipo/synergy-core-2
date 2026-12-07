@@ -24,6 +24,7 @@
 #include "base/TMethodEventJob.h"
 #include "base/TMethodJob.h"
 #include "deskflow/IScreenSaver.h"
+#include "deskflow/MouseInput.h"
 #include "deskflow/XScreen.h"
 #include "deskflow/win32/AppUtilWindows.h"
 #include "mt/Lock.h"
@@ -439,14 +440,26 @@ LRESULT CALLBACK MSWindowsDesks::secondaryDeskProc(HWND hwnd, UINT msg, WPARAM w
 
 void MSWindowsDesks::deskMouseMove(SInt32 x, SInt32 y) const
 {
-  // when using absolute positioning with mouse_event(),
-  // the normalized device coordinates range over only
-  // the primary screen.
-  SInt32 w = GetSystemMetrics(SM_CXSCREEN);
-  SInt32 h = GetSystemMetrics(SM_CYSCREEN);
+  SInt32 vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+  SInt32 vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+  SInt32 vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+  SInt32 vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+  DWORD flags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+
+  if (vw <= 0 || vh <= 0) {
+    vx = 0;
+    vy = 0;
+    vw = GetSystemMetrics(SM_CXSCREEN);
+    vh = GetSystemMetrics(SM_CYSCREEN);
+    flags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE;
+  }
+  if (vw <= 0 || vh <= 0) {
+    return;
+  }
+
   send_mouse_input(
-      MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE, (DWORD)((65535.0f * x) / (w - 1) + 0.5f),
-      (DWORD)((65535.0f * y) / (h - 1) + 0.5f), 0
+      flags, static_cast<DWORD>(MouseInput::normalizeAbsoluteCoordinate(x, vx, vw)),
+      static_cast<DWORD>(MouseInput::normalizeAbsoluteCoordinate(y, vy, vh)), 0
   );
 }
 

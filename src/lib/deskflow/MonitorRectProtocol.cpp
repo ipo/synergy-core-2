@@ -9,7 +9,9 @@
 
 #include "deskflow/MonitorRectProtocol.h"
 
+#include <algorithm>
 #include <bit>
+#include <cstdint>
 
 namespace {
 
@@ -60,6 +62,36 @@ bool decode(const std::vector<UInt32> &values, std::vector<MonitorRect> &rects)
 
   rects.swap(decoded);
   return true;
+}
+
+ClipResult clipToBounds(const std::vector<MonitorRect> &rects, const MonitorRect &bounds)
+{
+  ClipResult result;
+  result.rects.reserve(rects.size());
+
+  const auto boundsRight = static_cast<std::int64_t>(bounds.x) + bounds.w;
+  const auto boundsBottom = static_cast<std::int64_t>(bounds.y) + bounds.h;
+  for (const auto &rect : rects) {
+    const auto left = std::max<std::int64_t>(rect.x, bounds.x);
+    const auto top = std::max<std::int64_t>(rect.y, bounds.y);
+    const auto right = std::min(static_cast<std::int64_t>(rect.x) + rect.w, boundsRight);
+    const auto bottom = std::min(static_cast<std::int64_t>(rect.y) + rect.h, boundsBottom);
+    if (right <= left || bottom <= top) {
+      ++result.droppedCount;
+      continue;
+    }
+
+    MonitorRect clipped = {
+        static_cast<SInt32>(left), static_cast<SInt32>(top), static_cast<SInt32>(right - left),
+        static_cast<SInt32>(bottom - top)
+    };
+    if (clipped != rect) {
+      ++result.clippedCount;
+    }
+    result.rects.push_back(clipped);
+  }
+
+  return result;
 }
 
 } // namespace MonitorRectProtocol

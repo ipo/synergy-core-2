@@ -113,4 +113,23 @@ TEST(MonitorRectProtocolTests, zeroValidRectanglesClearsFallbackState)
   EXPECT_TRUE(actual.empty());
 }
 
+TEST(MonitorRectProtocolTests, clipsPartiallyOverlappingRectsAndDropsDisjointRects)
+{
+  const std::vector<MonitorRect> input = {
+      {-1, 0, 101, 100},
+      {100, 50, 101, 51},
+      {250, 0, 10, 10},
+  };
+
+  const auto result = MonitorRectProtocol::clipToBounds(input, {0, 0, 200, 100});
+
+  const std::vector<MonitorRect> expected = {
+      {0, 0, 100, 100},
+      {100, 50, 100, 50},
+  };
+  EXPECT_EQ(result.rects, expected);
+  EXPECT_EQ(result.clippedCount, 2u);
+  EXPECT_EQ(result.droppedCount, 1u);
+}
+
 } // namespace

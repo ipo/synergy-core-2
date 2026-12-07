@@ -17,7 +17,15 @@ namespace MonitorRectProtocol {
 
 constexpr std::size_t kMaxMonitorRects = 64;
 
+struct ClipResult
+{
+  std::vector<MonitorRect> rects;
+  std::size_t clippedCount = 0;
+  std::size_t droppedCount = 0;
+};
+
 std::vector<UInt32> encode(const std::vector<MonitorRect> &rects);
 bool decode(const std::vector<UInt32> &values, std::vector<MonitorRect> &rects);
+ClipResult clipToBounds(const std::vector<MonitorRect> &rects, const MonitorRect &bounds);
 
 } // namespace MonitorRectProtocol

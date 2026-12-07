@@ -23,7 +23,11 @@ set(SYNERGY_EXTRA_FILE "${SYNERGY_EXTRA_ROOT}/cmake/Extra.cmake")
 # These options are needed before Definitions.cmake is evaluated so we can
 # decide whether the private GUI extension is required. Definitions.cmake
 # declares the same cache options later and preserves these values.
-option(BUILD_GUI "Build GUI" ON)
+set(DEFAULT_BUILD_GUI ON)
+if("$ENV{DESKFLOW_BUILD_MINIMAL}" STREQUAL "true")
+  set(DEFAULT_BUILD_GUI OFF)
+endif()
+option(BUILD_GUI "Build GUI" ${DEFAULT_BUILD_GUI})
 option(BUILD_MINIMAL_CLIENT "Build the Windows CLI without GUI or daemon dependencies" OFF)
 
 if(EXISTS ${SYNERGY_EXTRA_FILE})

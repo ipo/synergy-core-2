@@ -25,6 +25,8 @@ protected:
 
 private:
   bool recvMonitorRects();
+  void updateMonitorRects(std::vector<MonitorRect> rects);
 
+  IEventQueue *m_events;
   std::vector<MonitorRect> m_monitorRects;
 };

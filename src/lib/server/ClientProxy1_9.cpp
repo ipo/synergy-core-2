@@ -9,18 +9,20 @@
 
 #include "server/ClientProxy1_9.h"
 
+#include "base/IEventQueue.h"
 #include "base/Log.h"
 #include "deskflow/MonitorRectProtocol.h"
 #include "deskflow/ProtocolUtil.h"
 #include "deskflow/protocol_types.h"
 
-#include <cstdint>
 #include <cstring>
+#include <utility>
 
 ClientProxy1_9::ClientProxy1_9(
     const String &name, deskflow::IStream *adoptedStream, Server *server, IEventQueue *events
 )
-    : ClientProxy1_8(name, adoptedStream, server, events)
+    : ClientProxy1_8(name, adoptedStream, server, events),
+      m_events(events)
 {
 }
 
@@ -52,30 +54,37 @@ bool ClientProxy1_9::recvMonitorRects()
 {
   std::vector<UInt32> values;
   if (!ProtocolUtil::readf(getStream(), kMsgDMonitorRects + 4, &values)) {
-    m_monitorRects.clear();
+    updateMonitorRects({});
     return false;
   }
 
   std::vector<MonitorRect> decoded;
   if (!MonitorRectProtocol::decode(values, decoded)) {
-    m_monitorRects.clear();
+    updateMonitorRects({});
     LOG((CLOG_WARN "ignoring invalid monitor rectangle list from client \"%s\"", getName().c_str()));
     return true;
   }
 
   SInt32 x, y, w, h;
   getShape(x, y, w, h);
-  const auto right = static_cast<std::int64_t>(x) + w;
-  const auto bottom = static_cast<std::int64_t>(y) + h;
-  std::vector<MonitorRect> validated;
-  validated.reserve(decoded.size());
-  for (const auto &rect : decoded) {
-    if (rect.x >= x && rect.y >= y && static_cast<std::int64_t>(rect.x) + rect.w <= right &&
-        static_cast<std::int64_t>(rect.y) + rect.h <= bottom) {
-      validated.push_back(rect);
-    }
+  auto clipped = MonitorRectProtocol::clipToBounds(decoded, {x, y, w, h});
+  if (clipped.clippedCount != 0 || clipped.droppedCount != 0) {
+    LOG(
+        (CLOG_WARN "adjusted monitor rectangles from client \"%s\": %zu clipped, %zu dropped", getName().c_str(),
+         clipped.clippedCount, clipped.droppedCount)
+    );
   }
-  m_monitorRects.swap(validated);
+  updateMonitorRects(std::move(clipped.rects));
   LOG((CLOG_DEBUG1 "received %zu monitor rectangles from client \"%s\"", m_monitorRects.size(), getName().c_str()));
   return true;
+}
+
+void ClientProxy1_9::updateMonitorRects(std::vector<MonitorRect> rects)
+{
+  if (rects == m_monitorRects) {
+    return;
+  }
+
+  m_monitorRects = std::move(rects);
+  m_events->addEvent(Event(m_events->forIScreen().shapeChanged(), getEventTarget()));
 }
