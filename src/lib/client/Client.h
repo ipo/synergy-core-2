@@ -172,6 +172,7 @@ public:
   virtual void *getEventTarget() const;
   virtual bool getClipboard(ClipboardID id, IClipboard *) const;
   virtual void getShape(SInt32 &x, SInt32 &y, SInt32 &width, SInt32 &height) const;
+  void getMonitorRects(std::vector<MonitorRect> &rects) const override;
   virtual void getCursorPos(SInt32 &x, SInt32 &y) const;
 
   // IClient overrides
@@ -238,6 +239,7 @@ private:
   deskflow::IStream *m_stream;
   EventQueueTimer *m_timer;
   ServerProxy *m_server;
+  SInt16 m_protocolMinor;
   bool m_ready;
   bool m_active;
   bool m_suspended;

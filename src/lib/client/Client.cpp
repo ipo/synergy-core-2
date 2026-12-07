@@ -65,6 +65,7 @@ Client::Client(
       m_stream(NULL),
       m_timer(NULL),
       m_server(NULL),
+      m_protocolMinor(kProtocolMinorVersion),
       m_ready(false),
       m_active(false),
       m_suspended(false),
@@ -227,6 +228,11 @@ bool Client::getClipboard(ClipboardID id, IClipboard *clipboard) const
 void Client::getShape(SInt32 &x, SInt32 &y, SInt32 &w, SInt32 &h) const
 {
   m_screen->getShape(x, y, w, h);
+}
+
+void Client::getMonitorRects(std::vector<MonitorRect> &rects) const
+{
+  m_screen->getMonitorRects(rects);
 }
 
 void Client::getCursorPos(SInt32 &x, SInt32 &y) const
@@ -488,7 +494,7 @@ void Client::setupScreen()
   assert(m_server == NULL);
 
   m_ready = false;
-  m_server = new ServerProxy(this, m_stream, m_events);
+  m_server = new ServerProxy(this, m_stream, m_events, m_protocolMinor);
   m_events->adoptHandler(
       m_events->forIScreen().shapeChanged(), getEventTarget(),
       new TMethodEventJob<Client>(this, &Client::handleShapeChanged)
@@ -683,6 +689,7 @@ void Client::handleHello(const Event &, void *)
   // say hello back
   LOG((CLOG_DEBUG "say hello version %d.%d", helloBackMajor, helloBackMinor));
   ProtocolUtil::writef(m_stream, kMsgHelloBack, helloBackMajor, helloBackMinor, &m_name);
+  m_protocolMinor = helloBackMinor;
 
   // now connected but waiting to complete handshake
   setupScreen();

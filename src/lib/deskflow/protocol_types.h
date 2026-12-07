@@ -30,10 +30,11 @@
 // 1.5:  adds file transfer and removes home brew crypto
 // 1.6:  adds clipboard streaming
 // 1.7   adds security input notifications
-// 1.8   adds language synchronization functionality
+// 1.8:  adds language synchronization functionality
+// 1.9:  adds physical monitor rectangle synchronization
 // NOTE: with new version, deskflow minor version should increment
 static const SInt16 kProtocolMajorVersion = 1;
-static const SInt16 kProtocolMinorVersion = 8;
+static const SInt16 kProtocolMinorVersion = 9;
 
 // default contact port number
 static const UInt16 kDefaultPort = 24800;
@@ -266,6 +267,11 @@ extern const char *const kMsgDClipboard;
 // kMsgCInfoAck in order to prevent attempts to move the mouse off
 // the new screen area.
 extern const char *const kMsgDInfo;
+
+// physical monitor rectangles: secondary -> primary
+// $1 = flattened x, y, width, height tuples as signed 32-bit bit patterns.
+// This message is sent immediately after kMsgDInfo by protocol 1.9 clients.
+extern const char *const kMsgDMonitorRects;
 
 // set options:  primary -> secondary
 // client should set the given option/value pairs.  $1 = option/value

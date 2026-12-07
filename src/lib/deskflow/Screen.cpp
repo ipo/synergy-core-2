@@ -430,6 +430,11 @@ void Screen::getShape(SInt32 &x, SInt32 &y, SInt32 &w, SInt32 &h) const
   m_screen->getShape(x, y, w, h);
 }
 
+void Screen::getMonitorRects(std::vector<MonitorRect> &rects) const
+{
+  m_screen->getMonitorRects(rects);
+}
+
 void Screen::getCursorPos(SInt32 &x, SInt32 &y) const
 {
   m_screen->getCursorPos(x, y);

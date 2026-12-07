@@ -312,6 +312,7 @@ public:
   virtual void *getEventTarget() const;
   virtual bool getClipboard(ClipboardID id, IClipboard *) const;
   virtual void getShape(SInt32 &x, SInt32 &y, SInt32 &width, SInt32 &height) const;
+  void getMonitorRects(std::vector<MonitorRect> &rects) const override;
   virtual void getCursorPos(SInt32 &x, SInt32 &y) const;
 
   IPlatformScreen *getPlatformScreen()

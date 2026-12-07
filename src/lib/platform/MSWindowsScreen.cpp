@@ -18,6 +18,8 @@
 
 #include "platform/MSWindowsScreen.h"
 
+#include "deskflow/MonitorRect.h"
+
 #include "arch/Arch.h"
 #include "arch/win32/ArchMiscWindows.h"
 #include "base/IEventQueue.h"
@@ -41,8 +43,11 @@
 #include "platform/MSWindowsScreenSaver.h"
 
 #include <Shlobj.h>
+#include <algorithm>
 #include <comutil.h>
 #include <string.h>
+#include <tuple>
+#include <utility>
 
 // suppress warning about GetVersionEx, which is used indirectly in this
 // compilation unit.
@@ -86,6 +91,26 @@
 //
 // MSWindowsScreen
 //
+
+namespace {
+
+BOOL CALLBACK collectMonitorRect(HMONITOR monitor, HDC, LPRECT, LPARAM data)
+{
+  MONITORINFO info = {};
+  info.cbSize = sizeof(info);
+  if (!GetMonitorInfo(monitor, &info)) {
+    return TRUE;
+  }
+
+  auto *rects = reinterpret_cast<std::vector<MonitorRect> *>(data);
+  rects->push_back(
+      {info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right - info.rcMonitor.left,
+       info.rcMonitor.bottom - info.rcMonitor.top}
+  );
+  return TRUE;
+}
+
+} // namespace
 
 HINSTANCE MSWindowsScreen::s_windowInstance = NULL;
 MSWindowsScreen *MSWindowsScreen::s_screen = NULL;
@@ -508,6 +533,11 @@ void MSWindowsScreen::getShape(SInt32 &x, SInt32 &y, SInt32 &w, SInt32 &h) const
   y = m_y;
   w = m_w;
   h = m_h;
+}
+
+void MSWindowsScreen::getMonitorRects(std::vector<MonitorRect> &rects) const
+{
+  rects = m_monitorRects;
 }
 
 void MSWindowsScreen::getCursorPos(SInt32 &x, SInt32 &y) const
@@ -1411,12 +1441,13 @@ bool MSWindowsScreen::onDisplayChange()
 {
   // screen resolution may have changed.  save old shape.
   SInt32 xOld = m_x, yOld = m_y, wOld = m_w, hOld = m_h;
+  const auto monitorRectsOld = m_monitorRects;
 
   // update shape
   updateScreenShape();
 
   // do nothing if resolution hasn't changed
-  if (xOld != m_x || yOld != m_y || wOld != m_w || hOld != m_h) {
+  if (xOld != m_x || yOld != m_y || wOld != m_w || hOld != m_h || monitorRectsOld != m_monitorRects) {
     if (m_isPrimary) {
       if (!m_isOnScreen) {
         LOG_DEBUG1("centering cursor on display change: %+d, %+d", m_xCenter, m_yCenter);
@@ -1533,6 +1564,16 @@ void MSWindowsScreen::updateScreenShape()
   m_y = GetSystemMetrics(SM_YVIRTUALSCREEN);
   m_xCenter = GetSystemMetrics(SM_CXSCREEN) >> 1;
   m_yCenter = GetSystemMetrics(SM_CYSCREEN) >> 1;
+
+  std::vector<MonitorRect> monitorRects;
+  if (EnumDisplayMonitors(NULL, NULL, collectMonitorRect, reinterpret_cast<LPARAM>(&monitorRects))) {
+    std::sort(monitorRects.begin(), monitorRects.end(), [](const MonitorRect &a, const MonitorRect &b) {
+      return std::tie(a.x, a.y, a.w, a.h) < std::tie(b.x, b.y, b.w, b.h);
+    });
+    m_monitorRects = std::move(monitorRects);
+  } else {
+    m_monitorRects.clear();
+  }
 
   // check for multiple monitors
   m_multimon = (m_w != GetSystemMetrics(SM_CXSCREEN) || m_h != GetSystemMetrics(SM_CYSCREEN));

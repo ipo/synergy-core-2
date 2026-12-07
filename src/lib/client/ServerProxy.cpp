@@ -28,6 +28,7 @@
 #include "deskflow/Clipboard.h"
 #include "deskflow/ClipboardChunk.h"
 #include "deskflow/FileChunk.h"
+#include "deskflow/MonitorRectProtocol.h"
 #include "deskflow/ProtocolUtil.h"
 #include "deskflow/StreamChunker.h"
 #include "deskflow/option_types.h"
@@ -42,7 +43,7 @@
 // ServerProxy
 //
 
-ServerProxy::ServerProxy(Client *client, deskflow::IStream *stream, IEventQueue *events)
+ServerProxy::ServerProxy(Client *client, deskflow::IStream *stream, IEventQueue *events, SInt16 protocolMinor)
     : m_client(client),
       m_stream(stream),
       m_seqNum(0),
@@ -56,7 +57,8 @@ ServerProxy::ServerProxy(Client *client, deskflow::IStream *stream, IEventQueue 
       m_keepAliveAlarm(0.0),
       m_keepAliveAlarmTimer(NULL),
       m_parser(&ServerProxy::parseHandshakeMessage),
-      m_events(events)
+      m_events(events),
+      m_protocolMinor(protocolMinor)
 {
   assert(m_client != NULL);
   assert(m_stream != NULL);
@@ -399,6 +401,15 @@ void ServerProxy::sendInfo(const ClientInfo &info)
 {
   LOG((CLOG_DEBUG1 "sending info shape=%d,%d %dx%d", info.m_x, info.m_y, info.m_w, info.m_h));
   ProtocolUtil::writef(m_stream, kMsgDInfo, info.m_x, info.m_y, info.m_w, info.m_h, 0, info.m_mx, info.m_my);
+
+  if (m_protocolMinor >= 9) {
+    std::vector<MonitorRect> rects;
+    m_client->getMonitorRects(rects);
+    if (!rects.empty()) {
+      auto values = MonitorRectProtocol::encode(rects);
+      ProtocolUtil::writef(m_stream, kMsgDMonitorRects, &values);
+    }
+  }
 }
 
 KeyID ServerProxy::translateKey(KeyID id) const

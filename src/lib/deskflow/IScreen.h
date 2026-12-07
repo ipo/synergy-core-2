@@ -23,7 +23,10 @@
 #include "common/IInterface.h"
 #include "deskflow/clipboard_types.h"
 
+#include <vector>
+
 class IClipboard;
+struct MonitorRect;
 
 //! Screen interface
 /*!
@@ -61,6 +64,9 @@ public:
   \c y and the size of the screen in \c width and \c height.
   */
   virtual void getShape(SInt32 &x, SInt32 &y, SInt32 &width, SInt32 &height) const = 0;
+
+  //! Get physical monitor rectangles, or an empty list when unavailable.
+  virtual void getMonitorRects(std::vector<MonitorRect> &rects) const = 0;
 
   //! Get cursor position
   /*!

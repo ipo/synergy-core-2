@@ -72,6 +72,7 @@ public:
   virtual void *getEventTarget() const;
   virtual bool getClipboard(ClipboardID id, IClipboard *) const;
   virtual void getShape(SInt32 &x, SInt32 &y, SInt32 &width, SInt32 &height) const;
+  void getMonitorRects(std::vector<MonitorRect> &rects) const override;
   virtual void getCursorPos(SInt32 &x, SInt32 &y) const;
 
   /**
@@ -286,6 +287,7 @@ private:
   SInt32 m_x, m_y;
   SInt32 m_w, m_h;
   SInt32 m_xCenter, m_yCenter;
+  std::vector<MonitorRect> m_monitorRects;
 
   // true if system appears to have multiple monitors
   bool m_multimon;

@@ -46,7 +46,7 @@ public:
   Process messages from the server on \p stream and forward to
   \p client.
   */
-  ServerProxy(Client *client, deskflow::IStream *stream, IEventQueue *events);
+  ServerProxy(Client *client, deskflow::IStream *stream, IEventQueue *events, SInt16 protocolMinor);
   ServerProxy(ServerProxy const &) = delete;
   ServerProxy(ServerProxy &&) = delete;
   ~ServerProxy();
@@ -151,6 +151,7 @@ private:
 
   MessageParser m_parser;
   IEventQueue *m_events;
+  SInt16 m_protocolMinor;
   String m_serverLanguage = "";
   bool m_isUserNotifiedAboutLanguageSyncError = false;
   deskflow::languages::LanguageManager m_languageManager;

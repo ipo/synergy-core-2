@@ -17,6 +17,7 @@
  */
 
 #include "deskflow/PlatformScreen.h"
+
 #include "deskflow/App.h"
 #include "deskflow/ArgsBase.h"
 

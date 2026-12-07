@@ -18,6 +18,8 @@
 
 #include "server/BaseClientProxy.h"
 
+#include "deskflow/MonitorRect.h"
+
 //
 // BaseClientProxy
 //
@@ -30,6 +32,11 @@ BaseClientProxy::BaseClientProxy(const String &name) : m_name(name), m_x(0), m_y
 BaseClientProxy::~BaseClientProxy()
 {
   // do nothing
+}
+
+void BaseClientProxy::getMonitorRects(std::vector<MonitorRect> &rects) const
+{
+  rects.clear();
 }
 
 void BaseClientProxy::setJumpCursorPos(SInt32 x, SInt32 y)

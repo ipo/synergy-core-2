@@ -17,6 +17,13 @@
 
 #include "deskflow/IPlatformScreen.h"
 
+#include "deskflow/MonitorRect.h"
+
+void IPlatformScreen::getMonitorRects(std::vector<MonitorRect> &rects) const
+{
+  rects.clear();
+}
+
 bool IPlatformScreen::fakeMediaKey(KeyID id)
 {
   return false;

@@ -18,6 +18,8 @@
 
 #include "server/Server.h"
 
+#include "server/MonitorGeometry.h"
+
 #include "arch/Arch.h"
 #include "base/IEventQueue.h"
 #include "base/Log.h"
@@ -425,10 +427,14 @@ void Server::switchScreen(BaseClientProxy *dst, SInt32 x, SInt32 y, bool forScre
 {
   assert(dst != NULL);
 
+  SInt32 dx, dy, dw, dh;
+  dst->getShape(dx, dy, dw, dh);
+  std::vector<MonitorRect> monitorRects;
+  dst->getMonitorRects(monitorRects);
+  MonitorGeometry::clampMove(x, y, x, y, dx, dy, dw, dh, monitorRects);
+
 #ifndef NDEBUG
   {
-    SInt32 dx, dy, dw, dh;
-    dst->getShape(dx, dy, dw, dh);
     assert(x >= dx && y >= dy && x < dx + dw && y < dy + dh);
   }
 #endif
@@ -1135,12 +1141,20 @@ void Server::handleShapeChanged(const Event &, void *vclient)
   // update jump coordinate
   SInt32 x, y;
   client->getCursorPos(x, y);
+  SInt32 ax, ay, aw, ah;
+  client->getShape(ax, ay, aw, ah);
+  std::vector<MonitorRect> monitorRects;
+  client->getMonitorRects(monitorRects);
+  MonitorGeometry::clampMove(x, y, x, y, ax, ay, aw, ah, monitorRects);
   client->setJumpCursorPos(x, y);
 
   // update the mouse coordinates
   if (client == m_active) {
     m_x = x;
     m_y = y;
+    if (client != m_primaryClient) {
+      client->mouseMove(m_x, m_y);
+    }
   }
 
   // handle resolution change to primary screen
@@ -1835,6 +1849,8 @@ void Server::onMouseMoveSecondary(SInt32 dx, SInt32 dy)
   // get screen shape
   SInt32 ax, ay, aw, ah;
   m_active->getShape(ax, ay, aw, ah);
+  std::vector<MonitorRect> monitorRects;
+  m_active->getMonitorRects(monitorRects);
 
   // find direction of neighbor and get the neighbor
   bool jump = true;
@@ -1904,6 +1920,10 @@ void Server::onMouseMoveSecondary(SInt32 dx, SInt32 dy)
       break;
     }
 
+    MonitorGeometry::clampExitCoordinate(xOld, yOld, dir == kLeft || dir == kRight, m_x, m_y, monitorRects);
+    xc = std::clamp(m_x, ax, ax + aw - 1);
+    yc = std::clamp(m_y, ay, ay + ah - 1);
+
     // try to switch screen.  get the neighbor.
     newScreen = mapToNeighbor(m_active, dir, m_x, m_y);
 
@@ -1929,20 +1949,7 @@ void Server::onMouseMoveSecondary(SInt32 dx, SInt32 dy)
     // same screen.  clamp mouse to edge.
     m_x = xOld + dx;
     m_y = yOld + dy;
-    if (m_x < ax) {
-      m_x = ax;
-      LOG((CLOG_DEBUG2 "clamp to left of \"%s\"", getName(m_active).c_str()));
-    } else if (m_x > ax + aw - 1) {
-      m_x = ax + aw - 1;
-      LOG((CLOG_DEBUG2 "clamp to right of \"%s\"", getName(m_active).c_str()));
-    }
-    if (m_y < ay) {
-      m_y = ay;
-      LOG((CLOG_DEBUG2 "clamp to top of \"%s\"", getName(m_active).c_str()));
-    } else if (m_y > ay + ah - 1) {
-      m_y = ay + ah - 1;
-      LOG((CLOG_DEBUG2 "clamp to bottom of \"%s\"", getName(m_active).c_str()));
-    }
+    MonitorGeometry::clampMove(xOld, yOld, m_x, m_y, ax, ay, aw, ah, monitorRects);
 
     // warp cursor if it moved.
     if (m_x != xOld || m_y != yOld) {

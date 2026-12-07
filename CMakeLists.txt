@@ -19,19 +19,47 @@ project(deskflow C CXX)
 
 set(SYNERGY_EXTRA_ROOT "${CMAKE_SOURCE_DIR}/ext/synergy-extra")
 set(SYNERGY_EXTRA_FILE "${SYNERGY_EXTRA_ROOT}/cmake/Extra.cmake")
-if (NOT EXISTS ${SYNERGY_EXTRA_FILE})
-  execute_process(
-    COMMAND git submodule update --init
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    RESULT_VARIABLE GIT_SUBMODULE_RESULT
-  )
-  if (NOT EXISTS ${SYNERGY_EXTRA_FILE})
-    message(FATAL_ERROR "Unable to init submodule. Run manually: git submodule update --init")
-  endif()
-endif()
 
-# Include 'Synergy Extra' first to control the cached variables.
-include(${SYNERGY_EXTRA_FILE})
+# These options are needed before Definitions.cmake is evaluated so we can
+# decide whether the private GUI extension is required. Definitions.cmake
+# declares the same cache options later and preserves these values.
+option(BUILD_GUI "Build GUI" ON)
+option(BUILD_MINIMAL_CLIENT "Build the Windows CLI without GUI or daemon dependencies" OFF)
+
+if(EXISTS ${SYNERGY_EXTRA_FILE})
+  # Include 'Synergy Extra' first to control the cached variables.
+  include(${SYNERGY_EXTRA_FILE})
+elseif(BUILD_GUI AND NOT BUILD_MINIMAL_CLIENT)
+  message(FATAL_ERROR
+    "ext/synergy-extra is required for GUI builds. Initialize the private "
+    "synergy-extra checkout, or configure with -DBUILD_GUI=OFF (or "
+    "-DBUILD_MINIMAL_CLIENT=ON) for a headless/CLI build.")
+else()
+  message(STATUS "Building headless/CLI Synergy without ext/synergy-extra")
+
+  set(SYNERGY_PRODUCT_NAME "Synergy (developer build)" CACHE STRING "Product name")
+  set(DESKFLOW_APP_ID "synergy" CACHE STRING "ID of the app for filenames, etc")
+  set(DESKFLOW_APP_NAME "Synergy" CACHE STRING "Name of the app")
+  set(DESKFLOW_DOMAIN "symless.com" CACHE STRING "Domain of the app maintainer")
+  set(DESKFLOW_AUTHOR_NAME "Symless" CACHE STRING "Author name")
+  set(DESKFLOW_MAINTAINER "Synergy <support@symless.com>" CACHE STRING "Maintainer")
+  set(DESKFLOW_WEBSITE_URL "https://symless.com/synergy" CACHE STRING "App website")
+  set(DESKFLOW_VERSION_URL "https://api.symless.com/version/synergy1" CACHE STRING "Version URL")
+  set(DESKFLOW_HELP_TEXT "Get technical support" CACHE STRING "Help menu text")
+  set(DESKFLOW_RES_DIR "${CMAKE_SOURCE_DIR}/res" CACHE STRING "Resource directory")
+  set(DESKFLOW_SHOW_DEV_THANKS false CACHE BOOL "Show developer thanks message")
+
+  set(GUI_BINARY_NAME "synergy" CACHE STRING "Filename of the GUI binary")
+  set(SERVER_BINARY_NAME "synergy-server" CACHE STRING "Filename of the server binary")
+  set(CLIENT_BINARY_NAME "synergy-client" CACHE STRING "Filename of the client binary")
+  set(CORE_BINARY_NAME "synergy-core" CACHE STRING "Filename of the core binary")
+  set(DAEMON_BINARY_NAME "synergy-daemon" CACHE STRING "Filename of the daemon binary")
+  set(LEGACY_BINARY_NAME "synergy-legacy" CACHE STRING "Filename of the legacy binary")
+
+  add_definitions(-DSYNERGY_PRODUCT_NAME="${SYNERGY_PRODUCT_NAME}")
+  add_definitions(-DDESKFLOW_APP_ID="${DESKFLOW_APP_ID}")
+  add_definitions(-DDESKFLOW_APP_NAME="${DESKFLOW_APP_NAME}")
+endif()
 
 include(cmake/Version.cmake)
 include(cmake/Definitions.cmake)
@@ -45,7 +73,7 @@ configure_build()
 configure_libs()
 configure_packaging()
 
-if(NOT BUILD_MINIMAL_CLIENT)
+if(EXISTS ${SYNERGY_EXTRA_FILE} AND BUILD_GUI AND NOT BUILD_MINIMAL_CLIENT)
   add_subdirectory(${SYNERGY_EXTRA_ROOT})
 endif()
 add_subdirectory(src)

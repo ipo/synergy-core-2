@@ -18,7 +18,36 @@
 # On Windows, we also set a special 4-digit MSI version number.
 macro(set_version)
 
-  include(${SYNERGY_EXTRA_ROOT}/cmake/Version.cmake)
+  if(EXISTS ${SYNERGY_EXTRA_ROOT}/cmake/Version.cmake)
+    include(${SYNERGY_EXTRA_ROOT}/cmake/Version.cmake)
+  else()
+    function(version_from_git_tags VERSION VERSION_MAJOR VERSION_MINOR VERSION_PATCH VERSION_REVISION)
+      file(READ "${CMAKE_SOURCE_DIR}/VERSION" source_version)
+      string(STRIP "${source_version}" source_version)
+      if(NOT source_version MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
+        message(FATAL_ERROR "Invalid version in ${CMAKE_SOURCE_DIR}/VERSION: ${source_version}")
+      endif()
+
+      set(version_major "${CMAKE_MATCH_1}")
+      set(version_minor "${CMAKE_MATCH_2}")
+      set(version_patch "${CMAKE_MATCH_3}")
+      execute_process(
+        COMMAND git rev-parse --short HEAD
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        OUTPUT_VARIABLE git_sha_short
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+      if(git_sha_short)
+        set(source_version "${version_major}.${version_minor}.${version_patch}-dev+${git_sha_short}")
+      endif()
+
+      set(${VERSION} "${source_version}" PARENT_SCOPE)
+      set(${VERSION_MAJOR} "${version_major}" PARENT_SCOPE)
+      set(${VERSION_MINOR} "${version_minor}" PARENT_SCOPE)
+      set(${VERSION_PATCH} "${version_patch}" PARENT_SCOPE)
+      set(${VERSION_REVISION} 0 PARENT_SCOPE)
+    endfunction()
+  endif()
   version_from_git_tags(VERSION VERSION_MAJOR VERSION_MINOR VERSION_PATCH VERSION_REVISION)
   set(DESKFLOW_VERSION "${VERSION}")
 
