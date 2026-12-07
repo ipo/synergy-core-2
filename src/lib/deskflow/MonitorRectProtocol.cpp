@@ -94,4 +94,38 @@ ClipResult clipToBounds(const std::vector<MonitorRect> &rects, const MonitorRect
   return result;
 }
 
+bool areConnected(const std::vector<MonitorRect> &rects)
+{
+  if (rects.size() <= 1) {
+    return true;
+  }
+
+  const auto adjacent = [](const MonitorRect &a, const MonitorRect &b) {
+    const auto aRight = static_cast<std::int64_t>(a.x) + a.w;
+    const auto bRight = static_cast<std::int64_t>(b.x) + b.w;
+    const auto aBottom = static_cast<std::int64_t>(a.y) + a.h;
+    const auto bBottom = static_cast<std::int64_t>(b.y) + b.h;
+    const bool horizontal = std::max<std::int64_t>(a.x, b.x) <= std::min(aRight, bRight) &&
+                            std::max<std::int64_t>(a.y, b.y) < std::min(aBottom, bBottom);
+    const bool vertical = std::max<std::int64_t>(a.y, b.y) <= std::min(aBottom, bBottom) &&
+                          std::max<std::int64_t>(a.x, b.x) < std::min(aRight, bRight);
+    return horizontal || vertical;
+  };
+
+  std::vector<bool> visited(rects.size(), false);
+  std::vector<std::size_t> pending = {0};
+  visited[0] = true;
+  for (std::size_t i = 0; i < pending.size(); ++i) {
+    const auto current = pending[i];
+    for (std::size_t candidate = 0; candidate < rects.size(); ++candidate) {
+      if (!visited[candidate] && adjacent(rects[current], rects[candidate])) {
+        visited[candidate] = true;
+        pending.push_back(candidate);
+      }
+    }
+  }
+
+  return pending.size() == rects.size();
+}
+
 } // namespace MonitorRectProtocol

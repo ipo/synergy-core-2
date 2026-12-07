@@ -278,4 +278,44 @@ TEST(ClientProxy1_9Tests, clipsMonitorRectsToInfoShapeAndDropsDisjointRects)
   EXPECT_EQ(eventHarness.addedEventTypes, std::vector<Event::Type>{EventQueueHarness::kShapeChanged});
 }
 
+TEST(ClientProxy1_9Tests, rejectsDisconnectedMonitorRectsAndFallsBackToBoundingBox)
+{
+  ensureAppUtilExists();
+  EventQueueHarness eventHarness;
+  Server server;
+  auto *stream = new DuplexStream;
+  TestClientProxy1_9 proxy("secondary", stream, &server, &eventHarness.events);
+
+  MemoryWriteStream infoMessage;
+  ProtocolUtil::writef(&infoMessage, kMsgDInfo, 0, 0, 4853, 2560, 0, 100, 100);
+  stream->appendMessagePayload(infoMessage.data());
+  ASSERT_TRUE(proxy.parseHandshake(kMsgDInfo));
+
+  const std::vector<MonitorRect> connected = {
+      {0, 0, 3413, 1440},
+      {3413, 0, 1440, 2560},
+  };
+  auto connectedEncoded = MonitorRectProtocol::encode(connected);
+  MemoryWriteStream connectedMessage;
+  ProtocolUtil::writef(&connectedMessage, kMsgDMonitorRects, &connectedEncoded);
+  stream->appendMessagePayload(connectedMessage.data());
+  ASSERT_TRUE(proxy.parseNormal(kMsgDMonitorRects));
+
+  eventHarness.addedEventTypes.clear();
+  const std::vector<MonitorRect> incoming = {
+      {0, 0, 2560, 1440},
+      {3413, 0, 1440, 2560},
+  };
+  auto encoded = MonitorRectProtocol::encode(incoming);
+  MemoryWriteStream rectMessage;
+  ProtocolUtil::writef(&rectMessage, kMsgDMonitorRects, &encoded);
+  stream->appendMessagePayload(rectMessage.data());
+  ASSERT_TRUE(proxy.parseNormal(kMsgDMonitorRects));
+
+  std::vector<MonitorRect> actual;
+  proxy.getMonitorRects(actual);
+  EXPECT_TRUE(actual.empty());
+  EXPECT_EQ(eventHarness.addedEventTypes, std::vector<Event::Type>{EventQueueHarness::kShapeChanged});
+}
+
 } // namespace

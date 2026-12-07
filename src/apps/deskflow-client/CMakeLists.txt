@@ -33,6 +33,11 @@ if(WIN32)
     tb_wait.ico
     ${client_source_name}.exe.manifest
     ${PROJECT_BINARY_DIR}/src/version.rc)
+  if(MINGW)
+    set_property(
+      SOURCE ${client_source_name}.rc
+      APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${client_source_name}.exe.manifest")
+  endif()
 elseif(APPLE)
   file(GLOB arch_headers "OSX*.h")
   file(GLOB arch_sources "OSX*.cpp")

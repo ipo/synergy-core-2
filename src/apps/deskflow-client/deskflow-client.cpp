@@ -37,6 +37,19 @@
 
 int main(int argc, char **argv)
 {
+#if WINAPI_MSWINDOWS
+  using SetProcessDpiAwarenessContextFunc = BOOL(WINAPI *)(DPI_AWARENESS_CONTEXT);
+  const auto user32 = GetModuleHandleA("user32.dll");
+  const auto setProcessDpiAwarenessContext = reinterpret_cast<SetProcessDpiAwarenessContextFunc>(
+      user32 == nullptr ? nullptr : GetProcAddress(user32, "SetProcessDpiAwarenessContext")
+  );
+  if (setProcessDpiAwarenessContext != nullptr) {
+    setProcessDpiAwarenessContext((DPI_AWARENESS_CONTEXT)-4);
+  } else {
+    SetProcessDPIAware();
+  }
+#endif
+
 #if SYSAPI_WIN32
   // record window instance for tray icon, etc
   ArchMiscWindows::setInstanceWin32(GetModuleHandle(NULL));

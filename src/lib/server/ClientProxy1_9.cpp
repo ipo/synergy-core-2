@@ -16,7 +16,27 @@
 #include "deskflow/protocol_types.h"
 
 #include <cstring>
+#include <sstream>
 #include <utility>
+
+namespace {
+
+String formatMonitorRects(const std::vector<MonitorRect> &rects)
+{
+  std::ostringstream stream;
+  stream << '[';
+  for (std::size_t i = 0; i < rects.size(); ++i) {
+    if (i != 0) {
+      stream << "; ";
+    }
+    const auto &rect = rects[i];
+    stream << rect.x << ',' << rect.y << ' ' << rect.w << 'x' << rect.h;
+  }
+  stream << ']';
+  return stream.str();
+}
+
+} // namespace
 
 ClientProxy1_9::ClientProxy1_9(
     const String &name, deskflow::IStream *adoptedStream, Server *server, IEventQueue *events
@@ -64,6 +84,11 @@ bool ClientProxy1_9::recvMonitorRects()
     LOG((CLOG_WARN "ignoring invalid monitor rectangle list from client \"%s\"", getName().c_str()));
     return true;
   }
+  const auto receivedRectList = formatMonitorRects(decoded);
+  LOG(
+      (CLOG_DEBUG "received %zu monitor rectangles from client \"%s\": %s", decoded.size(), getName().c_str(),
+       receivedRectList.c_str())
+  );
 
   SInt32 x, y, w, h;
   getShape(x, y, w, h);
@@ -74,8 +99,17 @@ bool ClientProxy1_9::recvMonitorRects()
          clipped.clippedCount, clipped.droppedCount)
     );
   }
+  if (!clipped.rects.empty() && !MonitorRectProtocol::areConnected(clipped.rects)) {
+    const auto rectList = formatMonitorRects(clipped.rects);
+    LOG(
+        (CLOG_WARN "ignoring disconnected monitor rectangles from client \"%s\"; falling back to bounding box: %s",
+         getName().c_str(), rectList.c_str())
+    );
+    updateMonitorRects({});
+    return true;
+  }
+
   updateMonitorRects(std::move(clipped.rects));
-  LOG((CLOG_DEBUG1 "received %zu monitor rectangles from client \"%s\"", m_monitorRects.size(), getName().c_str()));
   return true;
 }
 

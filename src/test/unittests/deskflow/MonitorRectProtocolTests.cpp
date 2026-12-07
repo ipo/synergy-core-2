@@ -132,4 +132,46 @@ TEST(MonitorRectProtocolTests, clipsPartiallyOverlappingRectsAndDropsDisjointRec
   EXPECT_EQ(result.droppedCount, 1u);
 }
 
+TEST(MonitorRectProtocolTests, connectedLShapeIsConnected)
+{
+  EXPECT_TRUE(MonitorRectProtocol::areConnected({
+      {0, 0, 1920, 1080},
+      {1920, 0, 1080, 1920},
+      {1920, 1920, 1080, 1080},
+  }));
+}
+
+TEST(MonitorRectProtocolTests, cornerOnlyDiagonalTouchIsNotConnected)
+{
+  EXPECT_FALSE(MonitorRectProtocol::areConnected({
+      {0, 0, 1920, 1080},
+      {1920, 1080, 1080, 1920},
+  }));
+}
+
+TEST(MonitorRectProtocolTests, horizontalGapIsNotConnected)
+{
+  EXPECT_FALSE(MonitorRectProtocol::areConnected({
+      {0, 0, 2560, 1440},
+      {3413, 0, 1440, 2560},
+  }));
+}
+
+TEST(MonitorRectProtocolTests, threeMonitorChainIsConnected)
+{
+  EXPECT_TRUE(MonitorRectProtocol::areConnected({
+      {-1920, 0, 1920, 1080},
+      {0, 0, 2560, 1440},
+      {2560, 500, 1440, 2560},
+  }));
+}
+
+TEST(MonitorRectProtocolTests, overlappingRectsAreConnected)
+{
+  EXPECT_TRUE(MonitorRectProtocol::areConnected({
+      {0, 0, 1920, 1080},
+      {1000, 500, 1920, 1080},
+  }));
+}
+
 } // namespace
