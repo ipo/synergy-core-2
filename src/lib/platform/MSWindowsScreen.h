@@ -22,6 +22,7 @@
 #include "deskflow/ClientArgs.h"
 #include "deskflow/DragInformation.h"
 #include "deskflow/PlatformScreen.h"
+#include "deskflow/WindowsPowerState.h"
 #include "platform/MSWindowsHook.h"
 #include "platform/MSWindowsPowerManager.h"
 
@@ -247,6 +248,10 @@ private: // HACK
   // send drag info and data back to server
   void sendDragThread(void *);
 
+  void registerPowerNotifications();
+  void unregisterPowerNotifications();
+  void applyPowerAction(WindowsPowerState::Action action);
+
 private:
   struct HotKeyItem
   {
@@ -360,4 +365,9 @@ private:
 
   PrimaryKeyDownList m_primaryKeyDownList;
   MSWindowsPowerManager m_powerManager;
+  WindowsPowerState m_powerState;
+  HPOWERNOTIFY m_suspendResumeNotify = NULL;
+  HPOWERNOTIFY m_lidSwitchNotify = NULL;
+  HPOWERNOTIFY m_consoleDisplayNotify = NULL;
+  bool m_initializingPowerNotifications = false;
 };

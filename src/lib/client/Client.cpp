@@ -708,7 +708,7 @@ void Client::handleSuspend(const Event &, void *)
   if (!m_suspended) {
     LOG((CLOG_INFO "suspend"));
     m_suspended = true;
-    bool wasConnected = isConnected();
+    bool wasConnected = isConnected() || isConnecting() || m_connectOnResume;
     disconnect(NULL);
     m_connectOnResume = wasConnected;
   }

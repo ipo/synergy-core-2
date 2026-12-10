@@ -94,6 +94,16 @@
 
 namespace {
 
+constexpr GUID kGuidConsoleDisplayState = {
+    0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}
+};
+constexpr GUID kGuidLidSwitchStateChange = {
+    0xba3e0f4d, 0xb817, 0x4094, {0xa2, 0xd1, 0xd5, 0x63, 0x79, 0xe6, 0xa0, 0xf3}
+};
+
+using RegisterSuspendResumeNotificationFn = HPOWERNOTIFY(WINAPI *)(HANDLE, DWORD);
+using UnregisterSuspendResumeNotificationFn = BOOL(WINAPI *)(HPOWERNOTIFY);
+
 BOOL CALLBACK collectMonitorRect(HMONITOR monitor, HDC, LPRECT, LPARAM data)
 {
   MONITORINFO info = {};
@@ -174,6 +184,7 @@ MSWindowsScreen::MSWindowsScreen(
     updateScreenShape();
     m_class = createWindowClass();
     m_window = createWindow(m_class, DESKFLOW_APP_NAME);
+    registerPowerNotifications();
     setupMouseKeys();
     LOG((CLOG_DEBUG "screen shape: %d,%d %dx%d %s", m_x, m_y, m_w, m_h, m_multimon ? "(multi-monitor)" : ""));
     LOG((CLOG_DEBUG "window is 0x%08x", m_window));
@@ -196,6 +207,7 @@ MSWindowsScreen::MSWindowsScreen(
     m_dropTarget = new MSWindowsDropTarget();
     RegisterDragDrop(m_dropWindow, m_dropTarget);
   } catch (...) {
+    unregisterPowerNotifications();
     delete m_keyState;
     delete m_desks;
     delete m_screensaver;
@@ -220,6 +232,7 @@ MSWindowsScreen::~MSWindowsScreen()
   assert(s_screen != NULL);
 
   disable();
+  unregisterPowerNotifications();
   m_events->adoptBuffer(NULL);
   m_events->removeHandler(Event::kSystem, m_events->getSystemTarget());
   delete m_keyState;
@@ -1075,20 +1088,42 @@ bool MSWindowsScreen::onEvent(HWND, UINT msg, WPARAM wParam, LPARAM lParam, LRES
   /* On windows 10 we don't receive WM_POWERBROADCAST after sleep.
    We receive only WM_TIMECHANGE hence this message is used to resume.*/
   case WM_TIMECHANGE:
-    m_events->addEvent(Event(m_events->forIScreen().resume(), getEventTarget(), NULL, Event::kDeliverImmediately));
+    applyPowerAction(m_powerState.onTimeChange());
     break;
 
   case WM_POWERBROADCAST:
     switch (wParam) {
     case PBT_APMRESUMEAUTOMATIC:
     case PBT_APMRESUMECRITICAL:
+      applyPowerAction(m_powerState.onSystemResumeAutomatic());
+      break;
+
     case PBT_APMRESUMESUSPEND:
-      m_events->addEvent(Event(m_events->forIScreen().resume(), getEventTarget(), NULL, Event::kDeliverImmediately));
+      applyPowerAction(m_powerState.onSystemResumeUser());
       break;
 
     case PBT_APMSUSPEND:
-      m_events->addEvent(Event(m_events->forIScreen().suspend(), getEventTarget(), NULL, Event::kDeliverImmediately));
+      applyPowerAction(m_powerState.onSystemSuspend());
       break;
+
+#if defined(PBT_POWERSETTINGCHANGE)
+    case PBT_POWERSETTINGCHANGE:
+      if (lParam != 0) {
+        const auto *setting = reinterpret_cast<const POWERBROADCAST_SETTING *>(lParam);
+        if (setting->DataLength >= sizeof(DWORD)) {
+          DWORD value = 0;
+          memcpy(&value, setting->Data, sizeof(value));
+          if (IsEqualGUID(setting->PowerSetting, kGuidLidSwitchStateChange)) {
+            LOG((CLOG_DEBUG "power setting lid switch state=%lu", static_cast<unsigned long>(value)));
+            applyPowerAction(m_powerState.onLidStateChanged(value == 0));
+          } else if (IsEqualGUID(setting->PowerSetting, kGuidConsoleDisplayState)) {
+            LOG((CLOG_DEBUG "power setting console display state=%lu", static_cast<unsigned long>(value)));
+            applyPowerAction(m_powerState.onConsoleDisplayStateChanged(value == 0));
+          }
+        }
+      }
+      break;
+#endif
     }
     *result = TRUE;
     return true;
@@ -1938,4 +1973,90 @@ bool MSWindowsScreen::isModifierRepeat(KeyModifierMask oldState, KeyModifierMask
   }
 
   return result;
+}
+
+void MSWindowsScreen::registerPowerNotifications()
+{
+  if (m_window == NULL) {
+    return;
+  }
+
+  m_initializingPowerNotifications = true;
+
+  if (HMODULE user32 = GetModuleHandleW(L"user32.dll"); user32 != NULL) {
+    const auto registerSuspendResume = reinterpret_cast<RegisterSuspendResumeNotificationFn>(
+        reinterpret_cast<void *>(GetProcAddress(user32, "RegisterSuspendResumeNotification"))
+    );
+    if (registerSuspendResume != nullptr) {
+      m_suspendResumeNotify = registerSuspendResume(m_window, DEVICE_NOTIFY_WINDOW_HANDLE);
+      if (m_suspendResumeNotify == NULL) {
+        LOG((CLOG_WARN "failed to register suspend/resume notifications, error=%lu", GetLastError()));
+      } else {
+        LOG((CLOG_DEBUG "registered Windows suspend/resume notifications"));
+      }
+    }
+  }
+
+#if defined(PBT_POWERSETTINGCHANGE)
+  m_lidSwitchNotify =
+      RegisterPowerSettingNotification(m_window, &kGuidLidSwitchStateChange, DEVICE_NOTIFY_WINDOW_HANDLE);
+  if (m_lidSwitchNotify == NULL) {
+    LOG((CLOG_DEBUG "failed to register lid switch power notifications, error=%lu", GetLastError()));
+  }
+
+  m_consoleDisplayNotify =
+      RegisterPowerSettingNotification(m_window, &kGuidConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
+  if (m_consoleDisplayNotify == NULL) {
+    LOG((CLOG_DEBUG "failed to register console display power notifications, error=%lu", GetLastError()));
+  }
+#endif
+
+  m_initializingPowerNotifications = false;
+}
+
+void MSWindowsScreen::unregisterPowerNotifications()
+{
+#if defined(PBT_POWERSETTINGCHANGE)
+  if (m_consoleDisplayNotify != NULL) {
+    UnregisterPowerSettingNotification(m_consoleDisplayNotify);
+    m_consoleDisplayNotify = NULL;
+  }
+
+  if (m_lidSwitchNotify != NULL) {
+    UnregisterPowerSettingNotification(m_lidSwitchNotify);
+    m_lidSwitchNotify = NULL;
+  }
+#endif
+
+  if (m_suspendResumeNotify != NULL) {
+    if (HMODULE user32 = GetModuleHandleW(L"user32.dll"); user32 != NULL) {
+      const auto unregisterSuspendResume = reinterpret_cast<UnregisterSuspendResumeNotificationFn>(
+          reinterpret_cast<void *>(GetProcAddress(user32, "UnregisterSuspendResumeNotification"))
+      );
+      if (unregisterSuspendResume != nullptr) {
+        unregisterSuspendResume(m_suspendResumeNotify);
+      }
+    }
+    m_suspendResumeNotify = NULL;
+  }
+}
+
+void MSWindowsScreen::applyPowerAction(WindowsPowerState::Action action)
+{
+  const Event::Flags flags = m_initializingPowerNotifications ? Event::kNone : Event::kDeliverImmediately;
+  if (action == WindowsPowerState::Action::Suspend) {
+    LOG(
+        (CLOG_INFO "power state suspending screen (system=%d lidClosed=%d displayOff=%d)",
+         m_powerState.isSystemSuspended() ? 1 : 0, m_powerState.isLidClosed() ? 1 : 0,
+         m_powerState.isDisplayOff() ? 1 : 0)
+    );
+    m_events->addEvent(Event(m_events->forIScreen().suspend(), getEventTarget(), NULL, flags));
+  } else if (action == WindowsPowerState::Action::Resume) {
+    LOG(
+        (CLOG_INFO "power state resuming screen (system=%d lidClosed=%d displayOff=%d)",
+         m_powerState.isSystemSuspended() ? 1 : 0, m_powerState.isLidClosed() ? 1 : 0,
+         m_powerState.isDisplayOff() ? 1 : 0)
+    );
+    m_events->addEvent(Event(m_events->forIScreen().resume(), getEventTarget(), NULL, flags));
+  }
 }
