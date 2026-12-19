@@ -331,11 +331,22 @@ void XWindowsScreen::enter()
 
 bool XWindowsScreen::canLeave()
 {
+  if (!m_isPrimary) {
+    return true;
+  }
+
   // raise and show the window, required to grab mouse and keyboard
   XMapRaised(m_display, m_window);
 
-  // see if grabbing the mouse and keyboard, if primary, is possible
-  return !(m_isPrimary && !grabMouseAndKeyboard());
+  // see if grabbing the mouse and keyboard is possible; if not, unmap the
+  // full-screen blank-cursor window so it does not stay stuck over the desktop
+  if (!grabMouseAndKeyboard()) {
+    XUnmapWindow(m_display, m_window);
+    XFlush(m_display);
+    return false;
+  }
+
+  return true;
 }
 
 void XWindowsScreen::leave()
